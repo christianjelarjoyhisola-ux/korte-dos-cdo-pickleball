@@ -3525,12 +3525,13 @@ window.DB = {
     return data || null;
   },
 
-  async prepareBookingFeeRemittance({ ownerOverride = false, overrideDueOn = null, overrideReason = null } = {}) {
+  async prepareBookingFeeRemittance({ ownerOverride = false, overrideDueOn = null, overrideReason = null, cutoffAt = null } = {}) {
     const { data, error } = await _sb.rpc('prepare_booking_fee_remittance', {
       p_idempotency_key: _remittanceIdempotencyKey('prepare'),
       p_owner_override: ownerOverride === true,
       p_override_due_on: overrideDueOn || null,
       p_override_reason: overrideReason || null,
+      p_cutoff_at: cutoffAt || null,
     });
     if (error) throw new Error(_extractFnError(error, 'Could not prepare remittance'));
     return data || null;
@@ -3569,6 +3570,43 @@ window.DB = {
     if (error) {
       throw new Error(_extractFnError(error, 'Could not submit remittance proof'));
     }
+    return data || null;
+  },
+
+  // System owner records a payment the court owner made to them directly.
+  async recordBookingFeeRemittanceDirectPayment(remittanceId, {
+    amount = null,
+    paymentMethod = 'cash',
+    paymentRef = '',
+    paidAt = null,
+    proofData = '',
+    note = '',
+  } = {}) {
+    let proofPath = null;
+    if (proofData) {
+      const image = _remittanceProofUpload(proofData);
+      const { data: authData, error: authError } = await _sb.auth.getUser();
+      if (authError || !authData?.user?.id) throw new Error('Your session expired. Please sign in again.');
+      const safeRemittanceId = String(remittanceId || '').replace(/[^a-z0-9-]/gi, '');
+      if (!safeRemittanceId) throw new Error('Remittance record is missing.');
+      const objectName = `${Date.now()}-${_remittanceIdempotencyKey('direct').replace(/[^a-z0-9-]/gi, '')}.${image.extension}`;
+      proofPath = `${safeRemittanceId}/${authData.user.id}/${objectName}`;
+      const { error: uploadError } = await _sb.storage
+        .from('remittance-proofs')
+        .upload(proofPath, image.bytes, { contentType: image.mimeType, upsert: false });
+      if (uploadError) throw new Error(_extractFnError(uploadError, 'Could not upload the receipt'));
+    }
+    const { data, error } = await _sb.rpc('record_booking_fee_remittance_direct_payment', {
+      p_remittance_id: remittanceId,
+      p_amount: amount == null ? null : Number(amount),
+      p_payment_method: String(paymentMethod || 'cash').toLowerCase(),
+      p_payment_reference: String(paymentRef || '').trim() || null,
+      p_paid_at: paidAt || null,
+      p_proof_path: proofPath,
+      p_note: String(note || '').trim() || null,
+      p_idempotency_key: _remittanceIdempotencyKey('direct'),
+    });
+    if (error) throw new Error(_extractFnError(error, 'Could not record the direct payment'));
     return data || null;
   },
 
@@ -6880,11 +6918,11 @@ window.DB = {
     },
     async getBookingFeeRemittanceDashboard() {
       const now = new Date();
-      const next = new Date(now.getFullYear(), now.getMonth() + (now.getDate() > 14 ? 1 : 0), 14);
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
       return {
         server_now: now.toISOString(),
         role: Auth.getSession()?.role || 'court_owner',
-        next_due_on: `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-14`,
+        next_due_on: `${monthEnd.getFullYear()}-${String(monthEnd.getMonth() + 1).padStart(2, '0')}-${String(monthEnd.getDate()).padStart(2, '0')}`,
         can_prepare: false,
         live: { booking_groups_count: 0, booking_rows_count: 0, total_billable_hours: 0, amount: 0 },
         active: null,
@@ -6895,6 +6933,7 @@ window.DB = {
     async getBookingFeeRemittanceDetail() { return null; },
     async prepareBookingFeeRemittance() { throw new Error('Remittance preparation requires Supabase.'); },
     async submitBookingFeeRemittance() { throw new Error('Remittance submission requires Supabase.'); },
+    async recordBookingFeeRemittanceDirectPayment() { throw new Error('Recording a direct payment requires Supabase.'); },
     async getBookingFeeRemittanceProofUrl() { throw new Error('No remittance receipt is stored in local data mode.'); },
     async getBookingFeeRemittanceProofSignedUrl() { throw new Error('No remittance receipt is stored in local data mode.'); },
     async reviewBookingFeeRemittancePayment() { throw new Error('Remittance review requires Supabase.'); },

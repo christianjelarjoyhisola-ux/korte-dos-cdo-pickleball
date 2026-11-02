@@ -295,6 +295,7 @@ h1, h2, h3, h4 { font-family: 'Bebas Neue', sans-serif; letter-spacing: 1px; }
 .rm-qr img { width:148px; height:148px; object-fit:contain; border:1px solid var(--border); border-radius:11px; background:#fff; padding:6px; }
 .rm-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .rm-form-grid .full { grid-column:1 / -1; }
+.rm-form-grid[hidden] { display:none; }
 .rm-upload { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:11px 13px; border:1.5px dashed var(--border); border-radius:11px; background:var(--input); color:var(--text2); cursor:pointer; font-size:.82rem; font-weight:900; }
 .rm-upload:hover { border-color:var(--green); color:var(--green); }
 .rm-proof-preview { display:none; width:100%; max-height:260px; margin-top:9px; object-fit:contain; border:1px solid var(--border); border-radius:11px; background:#fff; }
@@ -3451,13 +3452,13 @@ body.insights-mode #sec-insights { max-width: 1120px; margin: 0 auto; padding-bo
 
       <div class="rm-cycle-banner">
         <div class="rm-cycle-main">
-          <div class="rm-cycle-icon" aria-hidden="true">14</div>
+          <div class="rm-cycle-icon" aria-hidden="true">31</div>
           <div>
-            <div class="rm-cycle-title" id="rmCycleTitle">Remittance is scheduled every 14th</div>
-            <div class="rm-cycle-copy" id="rmCycleCopy">The exact cutoff is frozen when the court owner prepares payment. New bookings after that cutoff start the next cycle.</div>
+            <div class="rm-cycle-title" id="rmCycleTitle">Automatic cutoff on the last day of each month</div>
+            <div class="rm-cycle-copy" id="rmCycleCopy">The balance freezes at 11:59 PM on the last day of the month. Payment is due 7 days later. New bookings after the cutoff start the next month.</div>
           </div>
         </div>
-        <span class="rm-pill" id="rmNextDuePill">Next due: &mdash;</span>
+        <span class="rm-pill" id="rmNextDuePill">Next cutoff: &mdash;</span>
       </div>
 
       <div class="rm-stat-grid" aria-label="Remittance summary">
@@ -4742,6 +4743,12 @@ body.insights-mode #sec-insights { max-width: 1120px; margin: 0 auto; padding-bo
         <div class="rm-hero-amount" id="rmPrepareAmount">&#8369;0.00</div>
       </div>
       <div class="rm-info-note"><span aria-hidden="true">&#9432;</span><span><strong>The database will set the exact cutoff.</strong> Included bookings are frozen so they cannot be counted twice. Any eligible booking at or after that cutoff automatically starts the next remittance cycle.</span></div>
+      <div class="rm-form-grid" id="rmPrepareOwnerFields" hidden style="margin-bottom:12px">
+        <div class="fg" style="margin:0"><label class="fl" for="rmPrepareCutoff">Cutoff time (PHT) <span style="color:var(--text3);font-weight:500;text-transform:none">(blank = now)</span></label><input class="fi" id="rmPrepareCutoff" type="datetime-local" /></div>
+        <div class="fg" style="margin:0"><label class="fl" for="rmPrepareDueOn">Payment due <span style="color:var(--text3);font-weight:500;text-transform:none">(blank = 7 days after)</span></label><input class="fi" id="rmPrepareDueOn" type="date" /></div>
+        <div class="fg full" style="margin:0"><label class="fl" for="rmPrepareReason">Reason <span style="color:var(--red)">*</span></label><input class="fi" id="rmPrepareReason" type="text" maxlength="300" placeholder="Why this cutoff is made before the month-end" /></div>
+        <div class="rm-live-hint full">Bookings earned up to the end of the chosen minute are frozen. The amount above is the live balance; an earlier cutoff freezes less.</div>
+      </div>
       <div class="rm-detail-grid">
         <div class="rm-field"><div class="rm-field-label">Reservations</div><div class="rm-field-value" id="rmPrepareReservations">0</div></div>
         <div class="rm-field"><div class="rm-field-label">Court Bookings</div><div class="rm-field-value" id="rmPrepareBookings">0</div></div>
@@ -4799,6 +4806,41 @@ body.insights-mode #sec-insights { max-width: 1120px; margin: 0 auto; padding-bo
     <div class="m-foot">
       <button class="btn btn-g" type="button" onclick="closeRemittanceModal('rmPayModal')">Save for Later</button>
       <button class="btn btn-p" id="rmPaymentSubmitBtn" type="submit">Submit Proof</button>
+    </div>
+  </form>
+</div>
+
+<!-- SYSTEM OWNER RECORDS A PAYMENT RECEIVED DIRECTLY -->
+<div class="overlay" id="rmDirectModal" aria-hidden="true">
+  <form class="modal rm-modal" role="dialog" aria-modal="true" aria-labelledby="rmDirectTitle" tabindex="-1" onkeydown="remittanceModalKeydown(event)" onsubmit="submitRemittanceDirectPayment(event)">
+    <div class="m-hd">
+      <div><h2 id="rmDirectTitle">RECORD DIRECT PAYMENT</h2><div class="rm-modal-sub" id="rmDirectRefLabel">Remittance &mdash;</div></div>
+      <button class="m-x" type="button" aria-label="Close record direct payment" onclick="closeRemittanceModal('rmDirectModal')">&#10005;</button>
+    </div>
+    <div class="m-body">
+      <input type="hidden" id="rmDirectId" />
+      <div class="rm-hero">
+        <div><div class="rm-hero-label">Remaining balance</div><div class="rm-hero-title" id="rmDirectCoverage">&mdash;</div></div>
+        <div class="rm-hero-amount" id="rmDirectHeroAmount">&#8369;0.00</div>
+      </div>
+      <div class="rm-form-grid">
+        <div class="fg" style="margin:0"><label class="fl" for="rmDirectAmount">Amount Received <span style="color:var(--red)">*</span></label><input class="fi" id="rmDirectAmount" type="number" inputmode="decimal" min="0.01" step="0.01" required /></div>
+        <div class="fg" style="margin:0"><label class="fl" for="rmDirectMethod">Method <span style="color:var(--red)">*</span></label><select class="fi" id="rmDirectMethod"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option><option value="bank_transfer">Bank transfer</option><option value="other">Other</option></select></div>
+        <div class="fg" style="margin:0"><label class="fl" for="rmDirectPaidAt">Date Paid (PHT)</label><input class="fi" id="rmDirectPaidAt" type="datetime-local" /></div>
+        <div class="fg" style="margin:0"><label class="fl" for="rmDirectRef">Reference No. <span style="color:var(--text3);font-weight:500;text-transform:none">(optional)</span></label><input class="fi" id="rmDirectRef" type="text" autocomplete="off" maxlength="100" placeholder="GCash / bank reference" /></div>
+        <div class="fg full" style="margin:0"><label class="fl" for="rmDirectNote">Note <span style="color:var(--text3);font-weight:500;text-transform:none">(optional)</span></label><textarea class="fi" id="rmDirectNote" rows="2" maxlength="500" placeholder="e.g. Paid in cash at the venue" style="resize:vertical"></textarea></div>
+        <div class="fg full" style="margin:0">
+          <label class="fl" for="rmDirectProof">Receipt <span style="color:var(--text3);font-weight:500;text-transform:none">(optional)</span></label>
+          <label class="rm-upload" id="rmDirectProofLabel" for="rmDirectProof">&#128247; Choose receipt image</label>
+          <input id="rmDirectProof" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" style="position:absolute;opacity:0;pointer-events:none" onchange="handleRemittanceProof(event, 'direct')" />
+          <img class="rm-proof-preview" id="rmDirectProofPreview" src="" alt="Selected direct-payment receipt preview" />
+        </div>
+      </div>
+      <div class="rm-info-note"><span aria-hidden="true">&#128274;</span><span>This is saved as accepted right away and marked "recorded by system owner" in the permanent audit trail.</span></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn btn-g" type="button" onclick="closeRemittanceModal('rmDirectModal')">Cancel</button>
+      <button class="btn btn-p" id="rmDirectSubmitBtn" type="submit">Record Payment</button>
     </div>
   </form>
 </div>
@@ -12099,6 +12141,7 @@ let _rmState = {
   status: 'all',
   query: '',
   proofData: '',
+  directProofData: '',
   loadSeq: 0,
   modalFocus: {},
 };
@@ -12487,6 +12530,10 @@ function rmRecordCard(record) {
   if (role === 'owner' && status === 'under-review') {
     actions.push(`<button class="btn btn-p btn-sm" type="button" onclick="openRemittanceReview('${jsArg(id)}')">Review Proof</button>`);
   }
+  if (role === 'owner' && ['awaiting-payment','overdue','rejected'].includes(status)) {
+    if (['awaiting-payment','rejected'].includes(status) && rmAmountSettled(record) === 0) actions.push(`<button class="btn btn-d btn-sm" type="button" onclick="openRemittanceCancellation('${jsArg(id)}')">Cancel</button>`);
+    actions.push(`<button class="btn btn-p btn-sm" type="button" onclick="openRemittanceDirectPayment('${jsArg(id)}')">Record Direct Payment</button>`);
+  }
   return `<article class="rm-record ${status}">
     <div class="rm-record-head">
       <div><div class="rm-ref">${esc(ref)}</div><div class="rm-period">${esc(rmCoverageLabel(record))}</div><div class="rm-record-sub">${esc(ownerMeta)}</div></div>
@@ -12580,7 +12627,6 @@ async function renderRemittances({ announce = false } = {}) {
     const settledAmount = dashboardSettled !== undefined
       ? Math.max(0, rmNumber(dashboardSettled))
       : settledRows.reduce((sum, record) => sum + (rmAmountSettled(record) || rmAcceptedAmount(record) || rmAmountDue(record)), 0);
-    const canPrepare = rmCanPrepareInfo(dashboard);
 
     $('rmPageCopy').textContent = role === 'owner'
       ? 'Monitor the venue’s live booking-fee balance, verify submitted proof, and inspect every permanent settlement record.'
@@ -12611,20 +12657,20 @@ async function renderRemittances({ announce = false } = {}) {
     const nextDueLabel = rmDateOnly(nextDue);
     const dueKey = nextDue ? String(nextDue).slice(0, 10) : '';
     const todayKey = rmPhDateKey(serverNow);
-    const duePrefix = dueKey && dueKey < todayKey ? 'Overdue since' : dueKey === todayKey ? 'Due today' : 'Next due';
-    $('rmNextDuePill').textContent = `${duePrefix}: ${nextDueLabel}`;
-    $('rmCycleTitle').textContent = dueKey === todayKey ? 'Today is remittance day' : dueKey && dueKey < todayKey ? 'The remittance date has passed' : 'Remittance is scheduled every 14th';
+    // next_due_on is the next automatic month-end cutoff date.
+    $('rmNextDuePill').textContent = dueKey === todayKey ? 'Cutoff tonight, 11:59 PM' : `Next cutoff: ${nextDueLabel}`;
+    $('rmCycleTitle').textContent = dueKey === todayKey ? 'Today is the month-end cutoff' : 'Automatic cutoff on the last day of each month';
     $('rmCycleCopy').textContent = role === 'owner'
-      ? 'Court owners freeze the exact balance when they prepare payment. You verify the submitted proof before it becomes settled.'
-      : 'Your balance keeps accumulating until you prepare payment. The database freezes the exact cutoff at that moment.';
+      ? 'The balance freezes automatically at 11:59 PM on the last day of the month, with payment due 7 days later. You can also cut off early or record a payment you received directly.'
+      : 'The balance freezes automatically at 11:59 PM on the last day of the month. Payment is due 7 days later.';
 
     const prepareBtn = $('rmPrepareBtn');
     const liveAction = $('rmLiveAction');
-    liveAction.hidden = role !== 'court_owner';
-    prepareBtn.hidden = role !== 'court_owner';
-    prepareBtn.disabled = !canPrepare.allowed || liveAmount <= 0;
-    prepareBtn.textContent = liveAmount > 0 ? `Prepare ${fmt(liveAmount)}` : 'Prepare Remittance';
-    $('rmPrepareHint').textContent = canPrepare.reason || (liveAmount <= 0 ? 'The button activates when an eligible fee is available.' : canPrepare.allowed ? 'The exact cutoff is created only after confirmation.' : `Next scheduled payment: ${nextDueLabel}`);
+    liveAction.hidden = role !== 'owner';
+    prepareBtn.hidden = role !== 'owner';
+    prepareBtn.disabled = liveAmount <= 0;
+    prepareBtn.textContent = 'Cut Off Now';
+    $('rmPrepareHint').textContent = liveAmount <= 0 ? 'Nothing to cut off yet.' : `Or wait for the automatic cutoff on ${nextDueLabel}.`;
 
     renderRemittanceRecords();
     if (announce) {
@@ -12674,12 +12720,27 @@ function remittanceModalKeydown(event) {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
+// "YYYY-MM-DDTHH:MM" typed in Manila time -> exact ISO instant.
+function rmManilaInputToIso(value, seconds = '00') {
+  const text = String(value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)) return null;
+  return `${text}:${seconds}+08:00`;
+}
+
+function rmManilaInputNow() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 16);
+}
+
 function openRemittancePrepare() {
-  if (rmDashboardRole() !== 'court_owner') { toast('Only a court owner can prepare remittance.', 'err'); return; }
+  if (rmDashboardRole() !== 'owner') { toast('The cutoff runs automatically at month-end.', 'err'); return; }
   const live = rmPick(_rmState.dashboard, 'live', 'current', 'accumulated', 'live_balance', 'liveBalance') || {};
-  const canPrepare = rmCanPrepareInfo(_rmState.dashboard || {});
   const amount = rmAmountDue(live);
-  if (!canPrepare.allowed || amount <= 0) { toast(canPrepare.reason || 'There is no eligible balance to prepare.', 'err'); return; }
+  if (amount <= 0) { toast('There is no eligible balance to cut off.', 'err'); return; }
+  $('rmPrepareOwnerFields').hidden = false;
+  $('rmPrepareCutoff').value = '';
+  $('rmPrepareCutoff').max = rmManilaInputNow();
+  $('rmPrepareDueOn').value = '';
+  $('rmPrepareReason').value = '';
   $('rmPrepareAmount').textContent = fmt(amount);
   const reservations = rmReservationCount(live);
   const courtBookings = rmBookingCount(live);
@@ -12690,24 +12751,31 @@ function openRemittancePrepare() {
   $('rmPrepareHours').textContent = hours === null ? 'Not recorded' : (hours === 0 && flatBookings > 0) ? 'Not applicable - flat fee' : `${rmMetricNumber(hours)} court-hour${hours === 1 ? '' : 's'}`;
   $('rmPrepareFeeBreakdown').innerHTML = rmFeeBreakdownHtml(live);
   $('rmPrepareCoverage').textContent = rmCoverageLabel(live, { live:true });
-  $('rmPrepareNextDue').textContent = rmDateOnly(rmPick(_rmState.dashboard, 'next_due_on', 'nextDueOn', 'next_due_at', 'nextDueAt'));
-  openRemittanceModal('rmPrepareModal', '#rmPrepareConfirmBtn');
+  $('rmPrepareNextDue').textContent = 'Blank = 7 days after the cutoff';
+  openRemittanceModal('rmPrepareModal', '#rmPrepareCutoff');
 }
 
 async function prepareRemittanceNow() {
+  const cutoffInput = $('rmPrepareCutoff').value;
+  const cutoffAt = rmManilaInputToIso(cutoffInput, '59.999');
+  const reason = $('rmPrepareReason').value.trim();
+  if (cutoffInput && !cutoffAt) { toast('Enter a complete cutoff date and time.', 'err'); $('rmPrepareCutoff').focus(); return; }
+  if (cutoffAt && new Date(cutoffAt) > new Date(Date.now() + 60000)) { toast('The cutoff time cannot be in the future.', 'err'); $('rmPrepareCutoff').focus(); return; }
+  if (reason.length < 3) { toast('Enter a reason for this cutoff.', 'err'); $('rmPrepareReason').focus(); return; }
   const button = $('rmPrepareConfirmBtn');
   rmSetBusy(button, true, 'Freezing balance...');
   try {
     if (typeof DB.prepareBookingFeeRemittance !== 'function') throw new Error('The prepare-remittance service is unavailable.');
-    const result = await DB.prepareBookingFeeRemittance();
+    const result = await DB.prepareBookingFeeRemittance({
+      ownerOverride: true,
+      overrideDueOn: $('rmPrepareDueOn').value || null,
+      overrideReason: reason,
+      cutoffAt,
+    });
     const prepared = result?.remittance || result?.data?.remittance || result?.data || result;
-    const preparedId = rmRecordId(prepared);
     closeRemittanceModal('rmPrepareModal');
-    toast('Balance frozen at the exact server time. New bookings now belong to the next cycle.');
+    toast(`Frozen ${fmt(rmAmountDue(prepared))} at ${rmDateTime(rmCutoff(prepared))}. Later bookings belong to the next cycle.`);
     await renderRemittances();
-    const fallback = _rmState.active.find(record => rmStatusKey(record) === 'awaiting-payment');
-    const id = preparedId || rmRecordId(fallback);
-    if (id) await openRemittancePayment(id);
   } catch (error) {
     console.error('[prepareRemittanceNow]', error);
     toast(error?.message || 'Could not prepare remittance.', 'err');
@@ -12765,7 +12833,10 @@ function copyRemittanceValue(id) {
   toast('Copied to clipboard.', 'inf');
 }
 
-function handleRemittanceProof(event) {
+function handleRemittanceProof(event, target = 'pay') {
+  const ids = target === 'direct'
+    ? { state:'directProofData', preview:'rmDirectProofPreview', label:'rmDirectProofLabel' }
+    : { state:'proofData', preview:'rmPaymentProofPreview', label:'rmPaymentProofLabel' };
   const file = event.target.files?.[0];
   if (!file) return;
   const extension = String(file.name || '').split('.').pop().toLowerCase();
@@ -12777,10 +12848,10 @@ function handleRemittanceProof(event) {
   if (file.size > 5 * 1024 * 1024) { toast('Receipt image is too large (maximum 5 MB).', 'err'); event.target.value = ''; return; }
   const reader = new FileReader();
   reader.onload = () => {
-    _rmState.proofData = String(reader.result || '').replace(/^data:[^;]*;base64,/i, `data:${normalizedMime};base64,`);
-    $('rmPaymentProofPreview').src = _rmState.proofData;
-    $('rmPaymentProofPreview').style.display = 'block';
-    $('rmPaymentProofLabel').textContent = `✓ ${file.name}`;
+    _rmState[ids.state] = String(reader.result || '').replace(/^data:[^;]*;base64,/i, `data:${normalizedMime};base64,`);
+    $(ids.preview).src = _rmState[ids.state];
+    $(ids.preview).style.display = 'block';
+    $(ids.label).textContent = `✓ ${file.name}`;
   };
   reader.onerror = () => toast('Could not read that receipt image.', 'err');
   reader.readAsDataURL(file);
@@ -12807,6 +12878,65 @@ async function submitRemittancePayment(event) {
   } catch (error) {
     console.error('[submitRemittancePayment]', error);
     toast(error?.message || 'Could not submit remittance proof.', 'err');
+  } finally {
+    rmSetBusy(button, false);
+  }
+}
+
+function openRemittanceDirectPayment(id) {
+  if (rmDashboardRole() !== 'owner') { toast('Only the system owner can record a direct payment.', 'err'); return; }
+  const record = rmRecordById(id);
+  if (!record) { toast('Remittance record not found. Please refresh.', 'err'); return; }
+  const amount = rmAmountRemaining(record);
+  $('rmDirectId').value = rmRecordId(record);
+  $('rmDirectRefLabel').textContent = rmRecordRef(record);
+  $('rmDirectCoverage').textContent = rmCoverageLabel(record);
+  $('rmDirectHeroAmount').textContent = fmt(amount);
+  $('rmDirectAmount').value = amount.toFixed(2);
+  $('rmDirectAmount').max = amount.toFixed(2);
+  $('rmDirectMethod').value = 'cash';
+  $('rmDirectPaidAt').value = rmManilaInputNow();
+  $('rmDirectPaidAt').max = rmManilaInputNow();
+  $('rmDirectRef').value = '';
+  $('rmDirectNote').value = '';
+  $('rmDirectProof').value = '';
+  $('rmDirectProofLabel').textContent = '📷 Choose receipt image';
+  $('rmDirectProofPreview').src = '';
+  $('rmDirectProofPreview').style.display = 'none';
+  _rmState.directProofData = '';
+  openRemittanceModal('rmDirectModal', '#rmDirectAmount');
+}
+
+async function submitRemittanceDirectPayment(event) {
+  event?.preventDefault();
+  const id = $('rmDirectId').value;
+  const amount = rmNumber($('rmDirectAmount').value);
+  const paidInput = $('rmDirectPaidAt').value;
+  const paidAt = rmManilaInputToIso(paidInput);
+  if (!id) { toast('Remittance record is missing. Please refresh.', 'err'); return; }
+  if (amount <= 0) { toast('Enter the amount received.', 'err'); $('rmDirectAmount').focus(); return; }
+  if (paidInput && !paidAt) { toast('Enter a complete payment date and time.', 'err'); $('rmDirectPaidAt').focus(); return; }
+  const button = $('rmDirectSubmitBtn');
+  rmSetBusy(button, true, 'Recording...');
+  try {
+    if (typeof DB.recordBookingFeeRemittanceDirectPayment !== 'function') throw new Error('The direct-payment service is unavailable.');
+    const result = await DB.recordBookingFeeRemittanceDirectPayment(id, {
+      amount,
+      paymentMethod: $('rmDirectMethod').value,
+      paymentRef: $('rmDirectRef').value.trim(),
+      paidAt,
+      proofData: _rmState.directProofData,
+      note: $('rmDirectNote').value.trim(),
+    });
+    const remittance = result?.remittance || result;
+    closeRemittanceModal('rmDirectModal');
+    toast(rmStatusKey(remittance) === 'settled'
+      ? `${fmt(amount)} recorded. ${rmRecordRef(remittance)} is settled.`
+      : `${fmt(amount)} recorded. ${fmt(rmAmountRemaining(remittance))} remains.`);
+    await renderRemittances();
+  } catch (error) {
+    console.error('[submitRemittanceDirectPayment]', error);
+    toast(error?.message || 'Could not record the direct payment.', 'err');
   } finally {
     rmSetBusy(button, false);
   }
@@ -12924,6 +13054,7 @@ async function openRemittanceDetails(id) {
   const billableHoursLabel = billableHours === null ? 'Not recorded' : (billableHours === 0 && flatBookingCount > 0) ? 'Not applicable - flat fee' : `${rmMetricNumber(billableHours)} hr${billableHours === 1 ? '' : 's'}`;
   const remainingLabel = status === 'cancelled' ? 'Released back to live balance' : fmt(rmAmountRemaining(record));
   const eventItems = rmRows(rmPick(record, 'events', 'remittance_events', 'remittanceEvents', 'audit_events', 'auditEvents'));
+  const directPayments = rmRows(rmPick(record, 'payments', 'remittance_payments', 'remittancePayments')).filter(p => rmPick(p, 'recorded_directly', 'recordedDirectly') === true);
   const note = String(rmPick(payment, 'note', 'submitted_note', 'submittedNote', 'review_note', 'reviewNote') || rmPick(record, 'note', 'paid_note', 'paidNote', 'review_note', 'reviewNote') || '—');
   const verifiedBy = String(rmPick(record, 'settled_by_name', 'settledByName', 'verified_by_name', 'verifiedByName', 'paid_by_name', 'paidByName', 'paid_by_user_id', 'paidByUserId') || rmPick(payment, 'reviewed_by_name', 'reviewedByName', 'reviewed_by', 'reviewedBy') || '—');
   $('rmDetailTitle').textContent = rmRecordRef(record);
@@ -12932,7 +13063,9 @@ async function openRemittanceDetails(id) {
     ['Accumulation started', rmDateTime(rmPeriodStart(record))],
     ['Exact cutoff', rmDateTime(rmCutoff(record))],
     ['Prepared at', rmDateTime(rmPick(record, 'prepared_at', 'preparedAt', 'generated_at', 'generatedAt'))],
-    ['Proof submitted', rmDateTime(rmSubmittedAt(record))],
+    ...(directPayments.length
+      ? directPayments.map(p => ['Paid directly', `${fmt(rmNumber(rmPick(p, 'amount_accepted', 'amountAccepted')))} · ${rmDateTime(rmPick(p, 'paid_at', 'paidAt'))} · ${String(rmPick(p, 'payment_method', 'paymentMethod') || '').replace(/_/g, ' ')} · recorded by system owner`])
+      : [['Proof submitted', rmDateTime(rmSubmittedAt(record))]]),
     ['Settled at', rmDateTime(rmSettledAt(record))],
     ['Verified by', verifiedBy],
     ['Payment reference', rmPaymentRef(record) || '—'],
@@ -12963,12 +13096,13 @@ async function openRemittanceDetails(id) {
   if (rmDashboardRole() === 'court_owner' && ['awaiting-payment','overdue','rejected'].includes(status)) actions.push(`<button class="btn btn-p" type="button" onclick="closeRemittanceModal('rmDetailModal',{restoreFocus:false});openRemittancePayment('${jsArg(rmRecordId(record))}')">Remit Now</button>`);
   if (rmDashboardRole() === 'court_owner' && ['awaiting-payment','rejected'].includes(status) && rmAmountSettled(record) === 0) actions.unshift(`<button class="btn btn-d" type="button" onclick="closeRemittanceModal('rmDetailModal',{restoreFocus:false});openRemittanceCancellation('${jsArg(rmRecordId(record))}')">Cancel Prepared Record</button>`);
   if (rmDashboardRole() === 'owner' && status === 'under-review') actions.push(`<button class="btn btn-p" type="button" onclick="closeRemittanceModal('rmDetailModal',{restoreFocus:false});openRemittanceReview('${jsArg(rmRecordId(record))}')">Review Proof</button>`);
+  if (rmDashboardRole() === 'owner' && ['awaiting-payment','overdue','rejected'].includes(status)) actions.push(`<button class="btn btn-p" type="button" onclick="closeRemittanceModal('rmDetailModal',{restoreFocus:false});openRemittanceDirectPayment('${jsArg(rmRecordId(record))}')">Record Direct Payment</button>`);
   $('rmDetailActions').innerHTML = actions.join('');
   openRemittanceModal('rmDetailModal');
 }
 
 function openRemittanceCancellation(id) {
-  if (rmDashboardRole() !== 'court_owner') { toast('Only a court owner can cancel a prepared remittance.', 'err'); return; }
+  if (!['owner','court_owner'].includes(rmDashboardRole())) { toast('You cannot cancel a prepared remittance.', 'err'); return; }
   const record = rmRecordById(id);
   if (!record || !['awaiting-payment','rejected'].includes(rmStatusKey(record)) || rmAmountSettled(record) > 0) { toast('Only a fully unpaid prepared or rejected remittance can be cancelled.', 'err'); return; }
   $('rmCancelId').value = rmRecordId(record);
