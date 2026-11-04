@@ -18,6 +18,7 @@ const ledger = [
 ].join('\n');
 // The server clock is stubbed so month-end runs can be tested before Nov 30.
 const migration = fs.readFileSync(path.join(dir, '20261102120000_month_end_remittance_cutoff.sql'), 'utf8')
+  .replace(/\r\n/g, '\n')
   .replace('create extension if not exists pg_cron;', '')
   .replace(/clock_timestamp\(\)/g, 'public.test_clock()');
 

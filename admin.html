@@ -5179,7 +5179,9 @@ function groupBookings(bookings = []) {
 async function getBookingGroupByRef(ref) {
   const first = await DB.getBookingByRef(ref);
   if (!first) return null;
-  const all = await DB.getBookings();
+  // Read a reservation's courts directly. The full history read returns an
+  // empty list when any page fails, which used to send a one-court email.
+  const all = first.groupRef ? await DB.getBookingsByGroupRef(first.groupRef) : [first];
   // History reads intentionally omit bulky OCR extraction JSON. Replace the
   // selected row with its complete detail record so receipt review keeps all
   // diagnostics while ordinary booking screens stay lightweight.

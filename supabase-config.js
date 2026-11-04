@@ -1867,6 +1867,18 @@ window.DB = {
     return rowToBooking(data);
   },
 
+  // Every court of one reservation, read straight from the database. Emails and
+  // status changes must cover the whole group, so a failure throws instead of
+  // returning fewer courts.
+  async getBookingsByGroupRef(groupRef) {
+    const key = String(groupRef || '').trim();
+    if (!key) return [];
+    if (!(await _pbCanReadPrivateData())) return [];
+    const { data, error } = await _sb.from('bookings').select('*').eq('booking_group_ref', key);
+    if (error) { console.error('getBookingsByGroupRef:', error); throw error; }
+    return (data || []).map(rowToBooking);
+  },
+
   // ---- BOOKING VOUCHERS ----
   async getVouchers() {
     const { data, error } = await _sb.from('vouchers').select('*').order('created_at', { ascending: false });
@@ -5320,6 +5332,7 @@ window.DB = {
       writeDb(db);
     },
     async getBookingByRef(ref) { return readDb().bookings.find(b => String(b.ref) === String(ref)) || null; },
+    async getBookingsByGroupRef(groupRef) { return groupRef ? readDb().bookings.filter(b => String(b.groupRef || '') === String(groupRef)) : []; },
     async getVouchers() { return readDb().vouchers.slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); },
     async saveVoucher(voucher) {
       const db = readDb();
