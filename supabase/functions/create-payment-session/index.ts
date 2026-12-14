@@ -19,6 +19,7 @@ type BookingRow = {
   email: string | null;
   contact_number: string | null;
   court_id: string;
+  date: string | null;
   slots: Array<string | number> | null;
   total: number | null;
   downpayment: number | null;
@@ -68,6 +69,7 @@ function expectedBookingAmounts(
 ) {
   return calculateCourtPayment({
     slots: booking.slots,
+    bookingDate: booking.date,
     courtRate: court.rate,
     courtRateSchedule: court.rate_schedule,
     fallbackRateSchedule: settings.pricing_tiers,
@@ -91,7 +93,7 @@ async function loadBookingGroup(
   const { data, error } = await db
     .from("bookings")
     .select(
-      "ref,booking_group_ref,full_name,email,contact_number,court_id,slots,total,downpayment,booking_fee_amount_snapshot,voucher_discount_amount,host_booking,status,payment_status",
+      "ref,booking_group_ref,full_name,email,contact_number,court_id,date,slots,total,downpayment,booking_fee_amount_snapshot,voucher_discount_amount,host_booking,status,payment_status",
     )
     .eq("booking_group_ref", booking.booking_group_ref)
     .neq("status", "cancelled");
@@ -218,7 +220,7 @@ Deno.serve(async (req) => {
     const { data: booking, error: bookingErr } = await db
       .from("bookings")
       .select(
-        "ref,booking_group_ref,full_name,email,contact_number,court_id,slots,total,downpayment,booking_fee_amount_snapshot,voucher_discount_amount,host_booking,status,payment_status",
+        "ref,booking_group_ref,full_name,email,contact_number,court_id,date,slots,total,downpayment,booking_fee_amount_snapshot,voucher_discount_amount,host_booking,status,payment_status",
       )
       .eq("ref", bookingRef)
       .single();

@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="admin-notifications.css?v=20261011">
 <script src="chart.min.js"></script>
 <script src="booking-balance.js?v=20260820-host-balance-eod-v3"></script>
-<script src="owner-intelligence.js?v=20260826-sellable-demand-v1"></script>
+<script src="owner-intelligence.js?v=20261215-promo-dates"></script>
 <script src="open-play-rotation.js?v=20260729-adaptive-competitive-v1"></script>
 <script src="voucher-admin.js?v=20260810-v2"></script>
 <link rel="stylesheet" href="play-manager.css?v=20260729-adaptive-competitive-v1">
@@ -3395,7 +3395,7 @@ body.insights-mode #sec-insights { max-width: 1120px; margin: 0 auto; padding-bo
       <!-- PRICING TIERS PANEL -->
       <div class="panel" style="margin-bottom:20px;border:1px solid var(--border);">
         <h4>💰 Pricing Tiers</h4>
-        <p style="color:var(--muted);font-size:.84rem;margin:8px 0 16px">Set time-based hourly rates for all courts. Each tier defines a rate for a specific time range. Changes apply immediately to the booking page.</p>
+        <p style="color:var(--muted);font-size:.84rem;margin:8px 0 16px">Set time-based hourly rates for all courts. Each tier defines a rate for a specific time range. Changes apply immediately to the booking page.<br>For a promo, add a tier with promo dates. It applies only when the play date is within those dates, then the regular rates return by themselves. Leave the dates blank for regular rates.</p>
         <div id="tiersBody"></div>
         <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
           <button class="btn btn-g btn-sm" onclick="addTierRow()">+ Add Tier</button>
@@ -7613,7 +7613,7 @@ function calSlotState(dateStr, hour, court, bookingMap) {
   }
   if (_nbIsOpenPlayHour(dateStr, hour, court.id)) return { type: 'openplay', label: 'Open Play', title: 'Open Play', meta: 'Walk-in session' };
   if (calIsPastSlot(dateStr, hour)) return { type: 'past', label: 'Past', title: 'Past slot', meta: 'No booking' };
-  return { type: 'available', label: 'Available', title: 'Available', meta: `${fmt(_nbGetRateForHour(court, hour))}/hr` };
+  return { type: 'available', label: 'Available', title: 'Available', meta: `${fmt(_nbGetRateForHour(court, hour, dateStr))}/hr` };
 }
 
 function calSlotCardHtml(dateStr, hour, court, state) {
@@ -8575,19 +8575,29 @@ function parsePricingTiers(value) {
   return raw.map(t => ({
     from: Number(t.from),
     to: Number(t.to),
-    rate: Number(t.rate)
+    rate: Number(t.rate),
+    ...(t.dateFrom ? { dateFrom: String(t.dateFrom) } : {}),
+    ...(t.dateTo ? { dateTo: String(t.dateTo) } : {})
   })).filter(t => Number.isFinite(t.from) && Number.isFinite(t.to) && Number.isFinite(t.rate) && t.from !== t.to);
 }
 
-function _nbGetPricingTiersForCourt(court) {
-  const courtTiers = parsePricingTiers(court?.rateSchedule);
-  if (courtTiers.length) return courtTiers;
-  if (_nbPricingTiers.length) return _nbPricingTiers;
-  return [];
+// Pricing tiers may carry optional promo dates. A dated tier applies only to
+// play dates inside its range, and wins over the everyday tiers on those dates.
+function pricingTiersForDate(tiers, date) {
+  const rows = Array.isArray(tiers) ? tiers : [];
+  const isPromo = t => !!(t?.dateFrom || t?.dateTo);
+  const promo = rows.filter(t => isPromo(t) && date
+    && (!t.dateFrom || date >= t.dateFrom) && (!t.dateTo || date <= t.dateTo));
+  return [...promo, ...rows.filter(t => !isPromo(t))];
 }
 
-function _nbGetRateForHour(court, h) {
-  const tiers = _nbGetPricingTiersForCourt(court);
+function _nbGetPricingTiersForCourt(court, date) {
+  const courtTiers = parsePricingTiers(court?.rateSchedule);
+  return pricingTiersForDate(courtTiers.length ? courtTiers : _nbPricingTiers, date);
+}
+
+function _nbGetRateForHour(court, h, date = $('nbDate')?.value) {
+  const tiers = _nbGetPricingTiersForCourt(court, date);
   for (const t of tiers) {
     const inRange = t.from < t.to ? (h >= t.from && h < t.to) : (h >= t.from || h < t.to);
     if (inRange) return t.rate;
@@ -8932,7 +8942,7 @@ function nbSlotState(court, dateStr, hour) {
   const isBooked = bookedSet.has(hour);
   const mtRule = nbMaintenanceRuleForHour(dateStr, hour, court.id);
   const isOpenPlay = _nbIsOpenPlayHour(dateStr, hour, court.id);
-  const rate = _nbGetRateForHour(court, hour);
+  const rate = _nbGetRateForHour(court, hour, dateStr);
 
   if (isPast) return { unavailable: true, cls: 'past busy', label: 'Past', detail: fmt(rate) };
   if (isNow) return { unavailable: true, cls: 'now busy', label: 'Now', detail: fmt(rate) };
@@ -11783,6 +11793,14 @@ function renderTiersUI() {
         <label class="fl">₱ Rate / hour</label>
         <input type="number" class="fi tier-rate" style="width:110px" value="${t.rate}" min="0" step="10" />
       </div>
+      <div>
+        <label class="fl">Promo from (optional)</label>
+        <input type="date" class="fi tier-date-from" style="width:auto" value="${esc(t.dateFrom || '')}" />
+      </div>
+      <div>
+        <label class="fl">Promo until (optional)</label>
+        <input type="date" class="fi tier-date-to" style="width:auto" value="${esc(t.dateTo || '')}" />
+      </div>
       <button class="btn btn-d btn-sm" onclick="removeTier(${i})" style="margin-bottom:1px">🗑️ Remove</button>
     </div>`).join('');
 }
@@ -11801,14 +11819,20 @@ async function savePricingTiers() {
   const rows = document.querySelectorAll('.tier-row');
   const tiers = [];
   let valid = true;
+  let validDates = true;
   rows.forEach(row => {
     const from = parseInt(row.querySelector('.tier-from').value);
     const to   = parseInt(row.querySelector('.tier-to').value);
     const rate = parseFloat(row.querySelector('.tier-rate').value);
     if (isNaN(from) || isNaN(to) || isNaN(rate) || rate < 0 || from === to) { valid = false; return; }
-    tiers.push({ from, to, rate });
+    const dateFrom = row.querySelector('.tier-date-from').value;
+    const dateTo = row.querySelector('.tier-date-to').value;
+    if (!!dateFrom !== !!dateTo || (dateFrom && dateFrom > dateTo)) { validDates = false; return; }
+    tiers.push({ from, to, rate, ...(dateFrom ? { dateFrom, dateTo } : {}) });
   });
   if (!valid) { toast('Check your tier values — From and To cannot be the same.', 'err'); return; }
+  if (!validDates) { toast('Check your promo dates — fill in both, with the start on or before the end.', 'err'); return; }
+  if (tiers.length && tiers.every(t => t.dateFrom)) { toast('Keep at least one regular tier without promo dates.', 'err'); return; }
   try {
     await DB.saveSetting('pricing_tiers', JSON.stringify(tiers));
     adminTiers = tiers;
@@ -16474,7 +16498,7 @@ async function checkAgreementGate(session) {
 
 <script src="supabase.min.js"></script>
 <script src="open-play-rating.js?v=20260729-korte-dos-two-games-v1"></script>
-<script src="supabase-config.js?v=20261011-notifications"></script>
+<script src="supabase-config.js?v=20261215-promo-dates"></script>
 <script src="host-balance-payment.js?v=20260820-host-balance-eod-v3"></script>
 <script src="host-balance-admin.js?v=20260906-host-balance-time-v2"></script>
 <script src="open-play-parity-ui.js?v=20260724-parity-v1"></script>

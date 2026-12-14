@@ -4061,7 +4061,7 @@ window.DB = {
     let parsed = value;
     if (typeof parsed === 'string') parsed = _safeJsonParse(parsed);
     if (!Array.isArray(parsed)) return [];
-    return parsed.map(tier => ({
+    return parsed.filter(tier => !tier?.dateFrom && !tier?.dateTo).map(tier => ({
       from: Number(tier?.from),
       to: Number(tier?.to),
       rate: Number(tier?.rate),

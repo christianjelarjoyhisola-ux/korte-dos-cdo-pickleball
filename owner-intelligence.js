@@ -250,7 +250,8 @@
       try { parsed = JSON.parse(parsed); } catch (_) { parsed = []; }
     }
     if (!Array.isArray(parsed)) return [];
-    return parsed.map(tier => ({
+    // Demand is measured against everyday prices, not date-limited promos.
+    return parsed.filter(tier => !tier?.dateFrom && !tier?.dateTo).map(tier => ({
       from: number(tier?.from),
       to: number(tier?.to),
       rate: Number(tier?.rate),

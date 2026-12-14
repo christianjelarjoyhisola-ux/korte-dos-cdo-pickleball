@@ -5054,7 +5054,7 @@ function getCardSelection(courtId) {
 function selectionCourtFee(sel) {
   const tiers = Array.isArray(sel?.tiers) && sel.tiers.length ? sel.tiers : pricingTiers;
   const fallbackRate = Number(sel?.rate || 0);
-  return (sel?.slots || []).reduce((sum, h) => sum + getRateForHourFromTiers(Number(h), tiers, fallbackRate), 0);
+  return (sel?.slots || []).reduce((sum, h) => sum + getRateForHourFromTiers(Number(h), pricingTiersForDate(tiers, sel?.date), fallbackRate), 0);
 }
 
 function selectionServiceFee(sel) {
@@ -5161,7 +5161,7 @@ function makeBookingItemFromCurrentForm() {
     date: $('bDate').value,
     slots: [...selSlots],
     rate: court.rate,
-    tiers: getPricingTiersForCourt(court),
+    tiers: getPricingTiersForCourt(court, $('bDate').value),
   };
   return makeBookingItemFromSelection(sel, _reservedRef || null, null);
 }
@@ -5968,8 +5968,18 @@ function startPaymentWatch(ref) {
   }, 5000);
 }
 
-function getRateForHour(h) {
-  return getRateForHourFromTiers(h, pricingTiers, 0);
+// Pricing tiers may carry optional promo dates. A dated tier applies only to
+// play dates inside its range, and wins over the everyday tiers on those dates.
+function pricingTiersForDate(tiers, date) {
+  const rows = Array.isArray(tiers) ? tiers : [];
+  const isPromo = t => !!(t?.dateFrom || t?.dateTo);
+  const promo = rows.filter(t => isPromo(t) && date
+    && (!t.dateFrom || date >= t.dateFrom) && (!t.dateTo || date <= t.dateTo));
+  return [...promo, ...rows.filter(t => !isPromo(t))];
+}
+
+function getRateForHour(h, date = $('bDate')?.value) {
+  return getRateForHourFromTiers(h, pricingTiersForDate(pricingTiers, date), 0);
 }
 
 function getRateForHourFromTiers(h, tiers, fallbackRate = 0) {
@@ -5982,11 +5992,27 @@ function getRateForHourFromTiers(h, tiers, fallbackRate = 0) {
   return (tiers && tiers.length > 0) ? Math.min(...tiers.map(t => t.rate)) : fallbackRate;
 }
 
-function getPricingTiersForCourt(c) {
+function allPricingTiersForCourt(c) {
   if (!c) return [];
   if (c.rateSchedule && c.rateSchedule.length) return c.rateSchedule;
   if (_settingsTiers && _settingsTiers.length) return _settingsTiers;
   return [{ from: openHour, to: closeHour, rate: c.rate }];
+}
+
+function getPricingTiersForCourt(c, date) {
+  return pricingTiersForDate(allPricingTiersForCourt(c), date);
+}
+
+function openHourRates(c, date) {
+  const tiers = getPricingTiersForCourt(c, date);
+  return Array.from({ length: Math.max(0, closeHour - openHour) }, (_, i) =>
+    getRateForHourFromTiers(openHour + i, tiers, c.rate));
+}
+
+function courtRateRangeLabel(c, date) {
+  const r = openHourRates(c, date);
+  if (!r.length) return `${fmt(c.rate)}/hr`;
+  return Math.min(...r) === Math.max(...r) ? `₱${Math.min(...r)}/hr` : `₱${Math.min(...r)}–₱${Math.max(...r)}/hr`;
 }
 
 const fmtTs = h => h === 24 ? '12A' : `${h % 12 || 12}${h < 12 ? 'A' : 'P'}`;
@@ -6654,7 +6680,7 @@ async function findAvailableTimeMatches(date, preferredStart, duration) {
     for (let start = openHour; start + duration <= closeHour; start++) {
       const slots = Array.from({ length: duration }, (_, i) => start + i);
       if (!findTimeSlotsAvailable({ court: c, date, slots, bookedSet, blockedDates })) continue;
-      const tiers = getPricingTiersForCourt(c);
+      const tiers = getPricingTiersForCourt(c, date);
       const courtFee = slots.reduce((sum, h) => sum + getRateForHourFromTiers(h, tiers, c.rate), 0);
       matches.push({
         courtId: String(c.id),
@@ -6732,7 +6758,7 @@ async function selectFindTimeResult(courtId, date, start, duration) {
     date,
     slots,
     rate: Number(court?.rate || 0),
-    tiers: getPricingTiersForCourt(court),
+    tiers: getPricingTiersForCourt(court, date),
   };
   refreshCardSelAlias();
   updateCardUI(courtId);
@@ -6774,7 +6800,7 @@ async function toggleCardSlot(courtId, date, h) {
       date,
       slots: [],
       rate: Number(court?.rate || 0),
-      tiers: getPricingTiersForCourt(court),
+      tiers: getPricingTiersForCourt(court, date),
     };
     cardSelections[key] = sel;
   }
@@ -7043,7 +7069,7 @@ async function maybeResumeGuestBooking() {
       name: primary.courtName,
       rate: primary.rate,
     };
-    if (court) pricingTiers = getPricingTiersForCourt(court);
+    if (court) pricingTiers = allPricingTiersForCourt(court);
     selSlots = [...primary.slots];
     if ($('bDate')) $('bDate').value = primary.date;
     sharedCourtDate = normalizedCourtBrowseDate(primary.date);
@@ -7228,7 +7254,7 @@ async function proceedToBookLegacy(courtId) {
     timeLabel:     slotsTimeLabel(cardSel.slots),
     duration:      cardSel.slots.length,
     rate:          court.rate,
-    total:         cardSel.slots.reduce((s, h) => s + getRateForHour(h), 0) + calcSvcFee(cardSel.slots.length),
+    total:         cardSel.slots.reduce((s, h) => s + getRateForHour(h, cardSel.date), 0) + calcSvcFee(cardSel.slots.length),
     paymentMethod: 'gcash',
     paymentFlow:   null,
     paymentStatus: 'for_verification',
@@ -7365,7 +7391,7 @@ async function proceedToBookOnce(courtId = null) {
     rate: primary.rate,
     rateSchedule: primary.tiers,
   };
-  if (court) pricingTiers = getPricingTiersForCourt(court);
+  if (court) pricingTiers = allPricingTiersForCourt(court);
 
   const groupRef = bookingSelections.length > 1 ? genRef() + '-G' : null;
   const reserveStartedAt = new Date().toISOString();
@@ -7802,7 +7828,10 @@ async function onCardDate(courtId, date, options = {}) {
     grid.innerHTML = `<span class="cc-slots-empty">🔧 Under maintenance</span>`;
     return;
   }
-  const cTiers = getPricingTiersForCourt(c);
+  const cTiers = getPricingTiersForCourt(c, date);
+  document.querySelectorAll('[data-court-rate]').forEach(el => {
+    if (el.dataset.courtRate === String(c.id)) el.textContent = courtRateRangeLabel(c, date);
+  });
 
   if (blockedDates.includes(date)) {
     grid.innerHTML = `<span class="cc-slots-empty" style="grid-column:span 2">🔒 This date is blocked</span>`;
@@ -7893,7 +7922,7 @@ async function ensureCourt(courtId) {
   if (court && court.id === courtId) return;
   const courts = await DB.getCourts();
   court = courts.find(c => c.id === courtId) || null;
-  if (court) pricingTiers = getPricingTiersForCourt(court);
+  if (court) pricingTiers = allPricingTiersForCourt(court);
 }
 
 /* =============================================
@@ -7953,14 +7982,11 @@ async function renderCourts() {
     const availBadgeTxt = availBadge.text;
 
     // Use this court's own rate schedule, fall back to global tiers, then flat rate
-    const _cTiers = getPricingTiersForCourt(c);
+    const _cTiers = getPricingTiersForCourt(c, selectedDate);
     const _cRate = h => getRateForHourFromTiers(h, _cTiers, c.rate);
     const cardSelection = getCardSelection(c.id);
 
-    const rateRange = (() => {
-      const r = _cTiers.map(t => t.rate);
-      return r.length ? (Math.min(...r) === Math.max(...r) ? `₱${Math.min(...r)}/hr` : `₱${Math.min(...r)}–₱${Math.max(...r)}/hr`) : `${fmt(c.rate)}/hr`;
-    })();
+    const rateRange = courtRateRangeLabel(c, selectedDate);
 
     const courtPhotoFallbackHtml = `<div class="cc-photo-fallback" aria-hidden="true"><svg viewBox="0 0 110 74" fill="none" focusable="false"><rect x="2" y="2" width="106" height="70" rx="3" stroke="rgba(var(--ac),.5)" stroke-width="1.8"/><line x1="55" y1="2" x2="55" y2="72" stroke="rgba(var(--ac),.4)" stroke-width="1.4"/><line x1="2" y1="37" x2="108" y2="37" stroke="rgba(var(--ac),.3)" stroke-width="1"/><circle cx="55" cy="37" r="6" stroke="rgba(var(--ac),.35)" stroke-width="1.5"/></svg></div>`;
     const courtPhotoHtml = c.photo
@@ -8013,7 +8039,7 @@ async function renderCourts() {
       <div class="cc-mobile-hd">
         <div class="cc-mobile-title">
           <span class="cc-mobile-name">📍 ${esc(c.name)}</span>
-          <span class="cc-mobile-meta">${esc(rateRange)} · ${esc(c.desc || 'Court')}</span>
+          <span class="cc-mobile-meta"><span data-court-rate="${esc(c.id)}">${esc(rateRange)}</span> · ${esc(c.desc || 'Court')}</span>
         </div>
         <div class="cc-mobile-side">
           <span class="cc-mobile-status ${availBadgeCls}" id="cMobAvail_${esc(c.id)}">${esc(availBadgeTxt)}</span>
@@ -8026,7 +8052,7 @@ async function renderCourts() {
         <div class="cc-photo-avail ${availBadgeCls}" id="cAvail_${esc(c.id)}">${esc(availBadgeTxt)}</div>
         <div class="cc-photo-bar">
           <span class="cc-photo-name">${esc(c.name)}</span>
-          <div class="cc-photo-rate">${esc(rateRange)} · ${esc(c.desc)}</div>
+          <div class="cc-photo-rate"><span data-court-rate="${esc(c.id)}">${esc(rateRange)}</span> · ${esc(c.desc)}</div>
         </div>
       </div>
 
@@ -8123,10 +8149,10 @@ async function selectCourt(id) {
   court = courts.find(c => c.id === id);
   if (!court) return;
   selSlots = [];
-  pricingTiers = getPricingTiersForCourt(court);
+  pricingTiers = allPricingTiersForCourt(court);
   document.querySelectorAll('.cc').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
   const d = $('courtDisp');
-  const rates = pricingTiers.map(t => t.rate);
+  const rates = openHourRates(court, $('bDate')?.value);
   const rateDisp = rates.length && Math.min(...rates) !== Math.max(...rates)
     ? `${fmt(Math.min(...rates))}–${fmt(Math.max(...rates))}/hr`
     : `${fmt(court.rate)}/hr`;

@@ -2,10 +2,13 @@ export type RateTier = {
   from: unknown;
   to: unknown;
   rate: unknown;
+  dateFrom?: unknown;
+  dateTo?: unknown;
 };
 
 export type CourtPaymentInput = {
   slots: unknown;
+  bookingDate?: unknown;
   courtRate: unknown;
   courtRateSchedule?: unknown;
   fallbackRateSchedule?: unknown;
@@ -53,6 +56,23 @@ export function parseRateTiers(raw: unknown): RateTier[] {
   } catch {
     return [];
   }
+}
+
+// A tier with promo dates applies only to play dates inside its range, and wins
+// over the everyday tiers on those dates. Matches the booking page and
+// calculate_booking_court_total(text, text[], date).
+export function rateTiersForDate(
+  tiers: RateTier[],
+  bookingDate: unknown,
+): RateTier[] {
+  const date = String(bookingDate || "").slice(0, 10);
+  const isPromo = (tier: RateTier) => !!(tier.dateFrom || tier.dateTo);
+  const promo = tiers.filter((tier) =>
+    isPromo(tier) && date !== "" &&
+    (!tier.dateFrom || date >= String(tier.dateFrom)) &&
+    (!tier.dateTo || date <= String(tier.dateTo))
+  );
+  return [...promo, ...tiers.filter((tier) => !isPromo(tier))];
 }
 
 function rateForHour(
@@ -105,10 +125,12 @@ export function calculateCourtPayment(
   const courtRate = toNumber(input.courtRate);
   const courtTiers = parseRateTiers(input.courtRateSchedule);
   const fallbackTiers = parseRateTiers(input.fallbackRateSchedule);
-  const tiers = courtTiers.length
-    ? courtTiers
-    : fallbackTiers.length
-    ? fallbackTiers
+  const datedTiers = rateTiersForDate(
+    courtTiers.length ? courtTiers : fallbackTiers,
+    input.bookingDate,
+  );
+  const tiers = datedTiers.length
+    ? datedTiers
     : [{ from: 0, to: 24, rate: courtRate }];
   const courtTotal = roundMoney(
     slots.reduce((sum, hour) => sum + rateForHour(hour, tiers, courtRate), 0),

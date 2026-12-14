@@ -193,3 +193,32 @@ Deno.test("webhook payment cannot override the stored session amount", () => {
     "mismatched session amount should be rejected",
   );
 });
+
+Deno.test("promo tiers apply only to play dates inside the promo", () => {
+  const regular = [{ from: 8, to: 16, rate: 300 }, { from: 16, to: 24, rate: 350 }];
+  const tiers = JSON.stringify([
+    ...regular,
+    ...regular.map((tier) => ({
+      ...tier,
+      rate: tier.rate - 50,
+      dateFrom: "2026-12-15",
+      dateTo: "2026-12-31",
+    })),
+  ]);
+  const total = (bookingDate: string | null, storedDownpayment: number) =>
+    calculateCourtPayment({
+      slots: ["15", "16"],
+      bookingDate,
+      courtRate: 300,
+      fallbackRateSchedule: tiers,
+      feeRate: 10,
+      storedDownpayment,
+      paymentAcceptanceMode: "both",
+    }).total;
+  assertEquals(total("2026-12-15", 570), 570, "first promo day");
+  assertEquals(total("2026-12-31", 570), 570, "last promo day");
+  assertEquals(total("2026-12-14", 670), 670, "day before the promo");
+  assertEquals(total("2027-01-01", 670), 670, "day after the promo");
+  assertEquals(total(null, 670), 670, "no play date");
+  assertThrows(() => total("2027-01-01", 570), "January cannot pay the promo price");
+});

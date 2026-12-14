@@ -903,6 +903,7 @@ async function expectedBookingAmounts(
   const courtRow = court as Record<string, unknown>;
   return calculateCourtPayment({
     slots: booking.slots,
+    bookingDate: booking.date,
     courtRate: courtRow.rate,
     courtRateSchedule: courtRow.rate_schedule,
     fallbackRateSchedule: settings.pricing_tiers,
