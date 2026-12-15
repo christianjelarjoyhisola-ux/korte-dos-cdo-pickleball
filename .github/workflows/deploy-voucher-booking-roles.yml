@@ -36,7 +36,12 @@ jobs:
         with:
           version: 2.109.1
 
+      - name: Check whether the migration is already applied
+        id: migration
+        run: node tools/migration-applied.mjs 20260814154500
+
       - name: Apply checksum-locked voucher migration
+        if: steps.migration.outputs.applied == 'false'
         shell: bash
         run: |
           set -euo pipefail

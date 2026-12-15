@@ -712,8 +712,13 @@ jobs:
         with:
           version: 2.109.1
 
-      - name: Rehearse, verify, and apply only the payment-review migration
+      - name: Check whether the migration is already applied
+        id: migration
         if: steps.affected.outputs.migration_required == 'true'
+        run: node tools/migration-applied.mjs 20260723153000
+
+      - name: Rehearse, verify, and apply only the payment-review migration
+        if: steps.affected.outputs.migration_required == 'true' && steps.migration.outputs.applied == 'false'
         shell: bash
         run: |
           set -euo pipefail
@@ -782,8 +787,10 @@ jobs:
             exit 1
           fi
 
+      # These checks describe the database straight after this migration. Later
+      # migrations changed parts of it, so they apply only to a fresh apply.
       - name: Verify production database state
-        if: steps.affected.outputs.migration_required == 'true'
+        if: steps.affected.outputs.migration_required == 'true' && steps.migration.outputs.applied == 'false'
         shell: bash
         run: |
           set -euo pipefail

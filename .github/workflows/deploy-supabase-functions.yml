@@ -190,8 +190,13 @@ jobs:
             exit 1
           fi
 
-      - name: Apply staged receipt recovery migration
+      - name: Check whether the migration is already applied
+        id: migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.function == 'staged-receipt-recovery' }}
+        run: node tools/migration-applied.mjs 20260825143000
+
+      - name: Apply staged receipt recovery migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.function == 'staged-receipt-recovery' && steps.migration.outputs.applied == 'false' }}
         shell: bash
         run: |
           set -euo pipefail
