@@ -19,7 +19,7 @@ test('host My Bookings uses its identity-scoped RPC instead of general booking r
 });
 
 test('host My Bookings survives a mixed cached page and data-layer version', () => {
-  assert.match(index, /supabase-config\.js\?v=20261018-promotion-discovery/);
+  assert.match(index, /supabase-config\.js\?v=20261216-supabase-relay/);
   assert.match(index, /typeof DB\?\.getMyHostBookings === 'function'/);
   assert.match(index, /client\.rpc\('get_my_host_bookings'\)/);
 });

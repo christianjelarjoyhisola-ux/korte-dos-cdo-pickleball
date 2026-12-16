@@ -6,6 +6,16 @@ Types: **Added**, **Changed**, **Fixed**, **Removed**, **Security**, **DB**
 
 ---
 
+## [2026-12-16] - Keep Courts Loading on Globe
+
+### Fixed
+- **Courts load when a network blocks Supabase** - Globe in Cagayan de Oro dropped most direct connections to `supabase.co`, so courts often never appeared. The production site now sends its data, login, and receipt requests through `kortedoscdo.club/supabase/`, which forwards them to the same Supabase project. Live updates (Realtime) still connect directly and retry.
+
+### Security
+- **Narrow relay** - only this project's REST, Auth, Storage, and Functions paths are forwarded; it adds no credentials, drops cookies, and prevents uploaded files from running as pages on the site's domain.
+
+**Files affected:** `_worker.js`, `supabase-config.js`, `index.html`, `admin.html`, `host.html`, `login.html`, `open-play-live.html`, `player-live.html`, `tests/supabase-relay.test.cjs`, `package.json`, `CHANGELOG.md`
+
 ## [2026-08-25] - Atomic Booking Holds and Receipt Recovery
 
 ### Fixed

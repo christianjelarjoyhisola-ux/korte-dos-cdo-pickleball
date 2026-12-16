@@ -35,6 +35,34 @@ function normalizeOpenPlayRankingMode(value) {
   return value === 'win_percentage' ? 'win_percentage' : 'performance';
 }
 
+// Some mobile networks drop most direct connections to supabase.co while this
+// site stays reachable, so production requests travel through our own domain
+// (see relayToSupabase in _worker.js). Other hosts keep using Supabase directly.
+const PB_SUPABASE_RELAY = ['kortedoscdo.club', 'www.kortedoscdo.club'].includes(location.hostname)
+  ? `${location.origin}/supabase`
+  : '';
+
+function _pbRelayUrl(url) {
+  const target = String(url || '');
+  return PB_SUPABASE_RELAY && target.startsWith(`${SUPABASE_URL}/`)
+    ? PB_SUPABASE_RELAY + target.slice(SUPABASE_URL.length)
+    : target;
+}
+
+async function _pbFetch(input, init = {}) {
+  const direct = String(input);
+  const relayed = _pbRelayUrl(direct);
+  if (relayed === direct) return fetch(input, init);
+  try {
+    return await fetch(relayed, init);
+  } catch (error) {
+    // Only reads are safe to repeat: a write may already have been saved.
+    const method = String(init.method || 'GET').toUpperCase();
+    if (init.signal?.aborted || !['GET', 'HEAD'].includes(method)) throw error;
+    return fetch(direct, init);
+  }
+}
+
 async function _pbFetchWithTimeout(input, init = {}, timeoutMs = PB_REQUEST_TIMEOUT_MS) {
   const supportsAbort = typeof AbortController === 'function';
   const controller = supportsAbort && !init.signal ? new AbortController() : null;
@@ -47,7 +75,7 @@ async function _pbFetchWithTimeout(input, init = {}, timeoutMs = PB_REQUEST_TIME
   });
   try {
     return await Promise.race([
-      fetch(input, controller ? { ...init, signal: controller.signal } : init),
+      _pbFetch(input, controller ? { ...init, signal: controller.signal } : init),
       timeout,
     ]);
   } finally {
@@ -374,7 +402,7 @@ async function _invokePaymentSessionFallback(payload) {
 
   let res;
   try {
-    res = await fetch(fnUrl, {
+    res = await _pbFetch(fnUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -417,7 +445,7 @@ async function _invokeEdgeFunction(name, payload = {}, { allowFailure = false, p
   const authHeader = accessToken ? `Bearer ${accessToken}` : `Bearer ${SUPABASE_ANON_KEY}`;
 
   try {
-    const res = await fetch(fnUrl, {
+    const res = await _pbFetch(fnUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -3376,8 +3404,8 @@ window.DB = {
     });
     if (error) throw new Error(_extractFnError(error, 'Could not load receipt'));
     if (!data?.url) throw new Error(data?.error || 'No receipt available');
-    _pbReceiptUrlCache.set(cacheKey, { at: Date.now(), url: data.url });
-    return data.url;
+    _pbReceiptUrlCache.set(cacheKey, { at: Date.now(), url: _pbRelayUrl(data.url) });
+    return _pbRelayUrl(data.url);
   },
 
   async getOpenPlayReceiptSignedUrl(registrationId) {
@@ -3386,7 +3414,7 @@ window.DB = {
     });
     if (error) throw new Error(_extractFnError(error, 'Could not load receipt'));
     if (!data?.url) throw new Error(data?.error || 'No receipt available');
-    return data.url;
+    return _pbRelayUrl(data.url);
   },
 
   async getHostSessionReceiptSignedUrl(registrationId) {
@@ -3395,7 +3423,7 @@ window.DB = {
     });
     if (error) throw new Error(_extractFnError(error, 'Could not load receipt'));
     if (!data?.url) throw new Error(data?.error || 'No receipt available');
-    return data.url;
+    return _pbRelayUrl(data.url);
   },
 
   // ---- SEED DEFAULT DATA (runs once on first load) ----
@@ -3629,7 +3657,7 @@ window.DB = {
       .from('remittance-proofs')
       .createSignedUrl(path, Math.max(60, Math.min(900, Number(expiresIn) || 300)));
     if (error || !data?.signedUrl) throw new Error(_extractFnError(error, 'Could not open remittance receipt'));
-    return data.signedUrl;
+    return _pbRelayUrl(data.signedUrl);
   },
 
   async getBookingFeeRemittanceProofSignedUrl(proofPath, expiresIn = 300) {
@@ -3669,7 +3697,7 @@ window.DB = {
   async getWeeklyFees() {
     try {
       // Use REST API directly to bypass schema cache
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/weekly_fees?order=week_start.desc,created_at.desc`, {
+      const res = await _pbFetch(`${SUPABASE_URL}/rest/v1/weekly_fees?order=week_start.desc,created_at.desc`, {
         headers: await _authRestHeaders(),
       });
       if (!res.ok) {
@@ -3705,7 +3733,7 @@ window.DB = {
 
     try {
       // Use REST API directly to bypass schema cache
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/weekly_fees`, {
+      const res = await _pbFetch(`${SUPABASE_URL}/rest/v1/weekly_fees`, {
         method: 'POST',
         headers: await _authRestHeaders({
           'Content-Type': 'application/json',
@@ -3745,7 +3773,7 @@ window.DB = {
 
     try {
       // Use REST API directly to bypass schema cache
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/weekly_fees?id=eq.${id}`, {
+      const res = await _pbFetch(`${SUPABASE_URL}/rest/v1/weekly_fees?id=eq.${id}`, {
         method: 'PATCH',
         headers: await _authRestHeaders({
           'Content-Type': 'application/json',
@@ -3773,7 +3801,7 @@ window.DB = {
       submitted_proof_url: submittedProofUrl || null,
     };
     try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/weekly_fees?id=eq.${id}`, {
+      const res = await _pbFetch(`${SUPABASE_URL}/rest/v1/weekly_fees?id=eq.${id}`, {
         method: 'PATCH',
         headers: await _authRestHeaders({
           'Content-Type': 'application/json',
