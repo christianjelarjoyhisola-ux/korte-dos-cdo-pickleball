@@ -1,0 +1,5 @@
+#!/bin/sh
+# Pushing to GitHub publishes the site through Cloudflare, so every check must
+# pass first. Turn this on once per computer: git config core.hooksPath .githooks
+echo "Running all Korte Dos checks before pushing..."
+exec node tools/run-checks.mjs

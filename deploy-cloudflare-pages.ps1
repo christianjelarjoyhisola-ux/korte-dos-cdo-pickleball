@@ -1,5 +1,10 @@
 $ErrorActionPreference = "Stop"
 
+node tools/run-checks.mjs
+if ($LASTEXITCODE -ne 0) {
+  throw "Checks failed. The site was not deployed."
+}
+
 function Read-EnvFile($Path) {
   $envMap = @{}
   if (-not (Test-Path $Path)) { return $envMap }

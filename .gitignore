@@ -14,7 +14,8 @@ supabase/.temp/
 node_modules/
 
 # Claude workspace
-.claude/
+.claude/*
+!.claude/skills/
 
 # OS
 .DS_Store

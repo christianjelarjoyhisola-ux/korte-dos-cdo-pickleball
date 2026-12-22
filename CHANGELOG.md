@@ -6,6 +6,19 @@ Types: **Added**, **Changed**, **Fixed**, **Removed**, **Security**, **DB**
 
 ---
 
+## [2026-12-22] - Automatic Bug Checks
+
+### Fixed
+- **Forfeited courts open to guests again** - the public availability list still labelled forfeited host bookings as booked, while admin already showed them as free.
+
+### Added
+- **Daily live check** - every morning GitHub compares guest availability and prices with the database, and looks for double bookings, missing booking fees, a missed month-end cutoff, and stopped scheduled jobs. It only reads data; a failure emails the repository owner. Run it any time from the Actions tab.
+- **Checks before going live** - `npm run check:all` runs before each push and each deploy from this computer, and stops it if anything fails. Turn it on once per computer with `git config core.hooksPath .githooks`.
+- **Every test file runs** - tests are now found by name; `telegram-admin.test.js` had been left out of the list.
+- **Bug-check skill** - `.claude/skills/korte-dos-bug-check` lists every place a booking rule lives and the steps to prove a fix.
+
+**Files affected:** `supabase/migrations/20261222120000_public_slots_release_forfeited.sql`, `tools/live-health-check.mjs`, `tools/run-checks.mjs`, `.githooks/pre-push`, `.github/workflows/tests.yml`, `.github/workflows/live-health-check.yml`, `deploy-cloudflare-pages.ps1`, `package.json`, `tests/`
+
 ## [2026-12-16] - Keep Courts Loading on Globe
 
 ### Fixed
