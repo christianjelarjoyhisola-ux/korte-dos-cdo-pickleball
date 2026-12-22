@@ -4,7 +4,9 @@
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
 
-const SITE = 'https://kortedoscdo.club';
+// The published site's Cloudflare Pages address. kortedoscdo.club serves the same
+// deployment, but its bot protection turns away GitHub's servers.
+const SITE = 'https://korte-dos-cdo-pickleball.pages.dev';
 export const DAYS = 45;
 const JOBS = [
   'booking-fee-month-end-cutoff',

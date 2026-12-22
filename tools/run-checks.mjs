@@ -24,7 +24,7 @@ for (const { name, ok, output } of results) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`);
   if (ok) continue;
   const lines = output.split(/\r?\n/);
-  const failures = lines.filter(line => /^\s*not ok |FAILED|[Ee]rror/.test(line));
+  const failures = lines.filter(line => !/^\s*(ok |#)/.test(line) && /^\s*not ok |FAILED|[Ee]rror/.test(line));
   console.log((failures.length ? failures : lines.slice(-30)).slice(0, 40).join('\n'));
 }
 if (results.some(result => !result.ok)) {
