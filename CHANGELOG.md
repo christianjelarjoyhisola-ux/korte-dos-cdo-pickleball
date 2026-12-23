@@ -6,6 +6,13 @@ Types: **Added**, **Changed**, **Fixed**, **Removed**, **Security**, **DB**
 
 ---
 
+## [2026-12-23] - Holiday Closing Message
+
+### Changed
+- **Closed dates say why** - dates closed under Blocked Dates now show "Closed for the holiday" everywhere on the guest page instead of a mix of "Maintenance", "blocked", and "unavailable". A single court under maintenance still says so.
+
+**Files affected:** `index.html`, `admin.html`, `tests/holiday-closed-message.test.cjs`
+
 ## [2026-12-22] - Automatic Bug Checks
 
 ### Fixed

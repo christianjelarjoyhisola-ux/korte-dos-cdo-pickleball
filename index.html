@@ -5460,7 +5460,12 @@ function getOpenPlaySessionState(date, session, spotsLeft = 1) {
   return 'joinable';
 }
 
-function courtAvailabilityBadge({ blocked, date, allSlots, curHour, bookedHours, courtId }) {
+// Shown for dates the owner closes in Admin → Blocked Dates. A court that is
+// blocked on its own is under maintenance instead.
+const HOLIDAY_CLOSED_TEXT = 'Closed for the holiday';
+
+function courtAvailabilityBadge({ blocked, holiday = false, date, allSlots, curHour, bookedHours, courtId }) {
+  if (holiday) return { cls: 'mnt', text: `🔒 ${HOLIDAY_CLOSED_TEXT}` };
   if (blocked) return { cls: 'mnt', text: '🔧 Maintenance' };
 
   const isPastDate_ = date < todayStr();
@@ -7834,7 +7839,7 @@ async function onCardDate(courtId, date, options = {}) {
   });
 
   if (blockedDates.includes(date)) {
-    grid.innerHTML = `<span class="cc-slots-empty" style="grid-column:span 2">🔒 This date is blocked</span>`;
+    grid.innerHTML = `<span class="cc-slots-empty" style="grid-column:span 2">🔒 ${HOLIDAY_CLOSED_TEXT}</span>`;
     return;
   }
 
@@ -7960,7 +7965,8 @@ async function renderCourts() {
   });
 
   courtsGrid.innerHTML = courts.map((c, courtIndex) => {
-    const blk = c.blocked || blockedDates.includes(selectedDate);
+    const holiday = blockedDates.includes(selectedDate);
+    const blk = c.blocked || holiday;
     const allSlots = Array.from({length: closeHour - openHour}, (_, i) => i + openHour);
 
     // Build slot → booking name map
@@ -7977,7 +7983,7 @@ async function renderCourts() {
     const todayOpenPlaySession = todayOpenPlay.session;
     const todayOpenPlaySpotsLeft = todayOpenPlay.spotsLeft || 0;
 
-    const availBadge = courtAvailabilityBadge({ blocked: blk, date: selectedDate, allSlots, curHour, bookedHours, courtId: c.id });
+    const availBadge = courtAvailabilityBadge({ blocked: blk, holiday, date: selectedDate, allSlots, curHour, bookedHours, courtId: c.id });
     const availBadgeCls = availBadge.cls;
     const availBadgeTxt = availBadge.text;
 
@@ -8006,7 +8012,7 @@ async function renderCourts() {
       : '';
 
     const slotsHtml = blk
-      ? `<div class="cc-slots-empty">🔧 Court is under maintenance</div>`
+      ? `<div class="cc-slots-empty">${holiday ? `🔒 ${HOLIDAY_CLOSED_TEXT}` : '🔧 Court is under maintenance'}</div>`
       : openPlayCardHtml + allSlots.map(h => {
           const isPast_   = h <= curHour;
           const isBooked_ = bookedHours.has(h);
@@ -8033,7 +8039,7 @@ async function renderCourts() {
       : '';
 
     return `
-    <div class="cc${blk?' blk':''}${isSelectedCard?' sel':''}" data-id="${esc(c.id)}" ${blk ? `onclick="toast('Court is under maintenance.','err')"` : ''}>
+    <div class="cc${blk?' blk':''}${isSelectedCard?' sel':''}" data-id="${esc(c.id)}" ${blk ? `onclick="toast('${holiday ? HOLIDAY_CLOSED_TEXT : 'Court is under maintenance'}.','err')"` : ''}>
 
       <!-- MOBILE-ONLY HEADER -->
       <div class="cc-mobile-hd">
@@ -8103,13 +8109,14 @@ async function renderCourts() {
     const today_ = selectedDate;
     const cur_   = curHour;
     const singleCourtTabs = courts.map(c => {
-      const blk = c.blocked || blockedDates.includes(selectedDate);
+      const holiday = blockedDates.includes(selectedDate);
+      const blk = c.blocked || holiday;
       const allSl_ = Array.from({length: closeHour - openHour}, (_, i) => i + openHour);
       const booked_ = new Set(
         bookings.filter(b => b.courtId === c.id && b.date === today_ && window.BookingBalance?.holdsSlot?.(b))
                 .flatMap(b => b.slots)
       );
-      const tabBadge = courtAvailabilityBadge({ blocked: blk, date: today_, allSlots: allSl_, curHour: cur_, bookedHours: booked_, courtId: c.id });
+      const tabBadge = courtAvailabilityBadge({ blocked: blk, holiday, date: today_, allSlots: allSl_, curHour: cur_, bookedHours: booked_, courtId: c.id });
       const dotCls  = tabBadge.cls === 'mnt' || tabBadge.cls === 'done' ? 'tab-dot-mnt' : tabBadge.cls === 'av' ? 'tab-dot-av' : 'tab-dot-full';
       const shortName = c.name.replace(/^SMASH\s*/i, '');
       return `<button class="court-tab" data-court="${esc(c.id)}" onclick="switchCourtTab('${jsArg(c.id)}')" title="${esc(c.name)}">
@@ -8236,7 +8243,7 @@ async function renderSlots() {
   if (request !== _slotsRenderRequest || $('bDate')?.value !== date || !court || String(court.id) !== requestedCourtId) return;
   if (blockedDates.includes(date)) {
     selSlots = [];
-    g.innerHTML = '<div class="cc-slots-empty">This date is unavailable. Please choose another date.</div>';
+    g.innerHTML = `<div class="cc-slots-empty">🔒 ${HOLIDAY_CLOSED_TEXT}. Please choose another date.</div>`;
     updatePrice();
     return;
   }
